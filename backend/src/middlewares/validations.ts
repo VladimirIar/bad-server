@@ -136,7 +136,7 @@ export const validateUserUpdate = celebrate({
 const pagination = {
     page: Joi.number().integer().min(1).max(1000).default(1),
 
-    limit: Joi.number().integer().min(1).max(100),
+    limit: Joi.number().integer().min(1),
 }
 
 const search = Joi.string().max(100).allow('')
