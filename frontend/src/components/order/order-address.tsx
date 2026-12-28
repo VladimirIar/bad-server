@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import Button from '@components/button'
-import { useEffect, useRef } from 'react'
+import { SyntheticEvent, useEffect, useRef } from 'react'
 import { useActionCreators, useSelector } from '../../services/hooks'
 import {
     orderFormActions,
@@ -35,22 +35,33 @@ export function OrderAddress() {
             address: orderPersistData.address,
             payment: PaymentType.Online,
         })
-    }, [orderPersistData])
+    }, [orderPersistData, setValuesForm])
 
-    const nextStep = () => {
+    const nextStep = (e: SyntheticEvent<HTMLFormElement>) => {
+        e.preventDefault()
+
+        if (!isValid) {
+            return
+        }
+
         setInfo(values)
+
         navigate(
             { pathname: AppRoute.OrderContacts },
             {
                 state: {
-                    background: { ...location, pathname: '/', state: null },
+                    background: {
+                        ...location,
+                        pathname: '/',
+                        state: null,
+                    },
                 },
             }
         )
     }
 
     return (
-        <Form formRef={formRef}>
+        <Form formRef={formRef} handleFormSubmit={nextStep}>
             <div className={styles.order__field}>
                 <div className={styles.order__buttons}>
                     <Radio
@@ -87,7 +98,7 @@ export function OrderAddress() {
                 error={errors.address}
             />
             <div className={styles.order__buttons}>
-                <Button type='submit' onClick={nextStep} disabled={!isValid}>
+                <Button type='submit' disabled={!isValid}>
                     Далее
                 </Button>
             </div>

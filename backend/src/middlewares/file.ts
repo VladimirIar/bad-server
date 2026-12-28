@@ -1,56 +1,24 @@
-import { Request, Express } from 'express'
-import multer, { FileFilterCallback } from 'multer'
-import { mkdirSync } from 'fs'
-import { join } from 'path'
+import multer from 'multer'
+import BadRequestError from '../errors/bad-request-error'
 
-type DestinationCallback = (error: Error | null, destination: string) => void
-type FileNameCallback = (error: Error | null, filename: string) => void
+const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif']
 
-const storage = multer.diskStorage({
-    destination: (
-        _req: Request,
-        _file: Express.Multer.File,
-        cb: DestinationCallback
-    ) => {
-        const destinationPath = join(
-            __dirname,
-            process.env.UPLOAD_PATH_TEMP
-                ? `../public/${process.env.UPLOAD_PATH_TEMP}`
-                : '../public'
-        )
+export default multer({
+    storage: multer.memoryStorage(),
 
-        mkdirSync(destinationPath, { recursive: true })
-
-        cb(null, destinationPath)
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 1,
+        fields: 0,
+        parts: 1,
+        fieldNameSize: 100,
     },
 
-    filename: (
-        _req: Request,
-        file: Express.Multer.File,
-        cb: FileNameCallback
-    ) => {
-        cb(null, file.originalname)
+    fileFilter: (_req, file, cb) => {
+        if (!allowedTypes.includes(file.mimetype)) {
+            return cb(new BadRequestError('Недопустимый формат изображения'))
+        }
+
+        return cb(null, true)
     },
 })
-
-const types = [
-    'image/png',
-    'image/jpg',
-    'image/jpeg',
-    'image/gif',
-    'image/svg+xml',
-]
-
-const fileFilter = (
-    _req: Request,
-    file: Express.Multer.File,
-    cb: FileFilterCallback
-) => {
-    if (!types.includes(file.mimetype)) {
-        return cb(null, false)
-    }
-
-    return cb(null, true)
-}
-
-export default multer({ storage, fileFilter })

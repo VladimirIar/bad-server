@@ -8,29 +8,59 @@ import {
     getOrdersCurrentUser,
     updateOrder,
 } from '../controllers/order'
-import auth, { roleGuardMiddleware } from '../middlewares/auth'
-import { validateOrderBody } from '../middlewares/validations'
+import { roleGuardMiddleware } from '../middlewares/auth'
+import { requireCsrf } from '../middlewares/csrf'
+import {
+    validateOrderBody,
+    validateOrdersQuery,
+    validateMyOrdersQuery,
+    validateOrderNumber,
+    validateOrderUpdate,
+    validateId,
+} from '../middlewares/validations'
 import { Role } from '../models/user'
 
 const orderRouter = Router()
 
-orderRouter.post('/', auth, validateOrderBody, createOrder)
-orderRouter.get('/all', auth, getOrders)
-orderRouter.get('/all/me', auth, getOrdersCurrentUser)
+orderRouter.post('/', requireCsrf, validateOrderBody, createOrder)
+
+orderRouter.get(
+    '/all',
+    roleGuardMiddleware(Role.Admin),
+    validateOrdersQuery,
+    getOrders
+)
+
+orderRouter.get('/all/me', validateMyOrdersQuery, getOrdersCurrentUser)
+
 orderRouter.get(
     '/:orderNumber',
-    auth,
     roleGuardMiddleware(Role.Admin),
+    validateOrderNumber,
     getOrderByNumber
 )
-orderRouter.get('/me/:orderNumber', auth, getOrderCurrentUserByNumber)
+
+orderRouter.get(
+    '/me/:orderNumber',
+    validateOrderNumber,
+    getOrderCurrentUserByNumber
+)
+
 orderRouter.patch(
     '/:orderNumber',
-    auth,
     roleGuardMiddleware(Role.Admin),
+    requireCsrf,
+    validateOrderNumber,
+    validateOrderUpdate,
     updateOrder
 )
 
-orderRouter.delete('/:id', auth, roleGuardMiddleware(Role.Admin), deleteOrder)
+orderRouter.delete(
+    '/:id',
+    roleGuardMiddleware(Role.Admin),
+    requireCsrf,
+    validateId,
+    deleteOrder
+)
 
 export default orderRouter

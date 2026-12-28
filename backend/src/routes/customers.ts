@@ -5,13 +5,31 @@ import {
     getCustomers,
     updateCustomer,
 } from '../controllers/customers'
-import auth from '../middlewares/auth'
+import { roleGuardMiddleware } from '../middlewares/auth'
+import { requireCsrf } from '../middlewares/csrf'
+import {
+    validateCustomersQuery,
+    validateId,
+    validateUserUpdate,
+} from '../middlewares/validations'
+import { Role } from '../models/user'
 
 const customerRouter = Router()
 
-customerRouter.get('/', auth, getCustomers)
-customerRouter.get('/:id', auth, getCustomerById)
-customerRouter.patch('/:id', auth, updateCustomer)
-customerRouter.delete('/:id', auth, deleteCustomer)
+customerRouter.use(roleGuardMiddleware(Role.Admin))
+
+customerRouter.get('/', validateCustomersQuery, getCustomers)
+
+customerRouter.get('/:id', validateId, getCustomerById)
+
+customerRouter.patch(
+    '/:id',
+    requireCsrf,
+    validateId,
+    validateUserUpdate,
+    updateCustomer
+)
+
+customerRouter.delete('/:id', requireCsrf, validateId, deleteCustomer)
 
 export default customerRouter

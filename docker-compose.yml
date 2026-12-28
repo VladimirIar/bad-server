@@ -1,7 +1,13 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 services:
   frontend:
     build:
       context: frontend
+    logging: *default-logging
     env_file:
       - frontend/.env
     volumes:
@@ -10,6 +16,7 @@ services:
   mongo:
     image: mongo:8
     restart: always
+    logging: *default-logging
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: example
@@ -29,6 +36,7 @@ services:
     restart: always
     build:
       context: backend
+    logging: *default-logging
     env_file:
       - backend/.env
     volumes:
@@ -44,6 +52,7 @@ services:
   server:
     build:
       context: nginx
+    logging: *default-logging
     ports:
       - "127.0.0.1:${BAD_SERVER_HTTP_PORT:-80}:80"
     volumes:

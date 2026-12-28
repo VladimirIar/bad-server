@@ -1,7 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
     ActionCreatorsMapObject,
-    AsyncThunk,
     bindActionCreators,
     createAsyncThunk as createThunkHook,
 } from '@reduxjs/toolkit'
@@ -16,27 +14,38 @@ import { WebLarekAPI } from '../utils/weblarek-api'
 import { AppDispatch, RootState } from './store'
 
 export const useDispatch = () => dispatchHook<AppDispatch>()
+
 export const useSelector: TypedUseSelectorHook<RootState> = selectorHook
-export const createAsyncThunk = createThunkHook.withTypes<{
+
+export type AppThunkConfig = {
     extra: WebLarekAPI
     state: RootState
     dispatch: AppDispatch
-}>()
+}
+
+export const createAsyncThunk = createThunkHook.withTypes<AppThunkConfig>()
 
 export const useActionCreators = <Actions extends ActionCreatorsMapObject>(
     actions: Actions
 ): BoundActions<Actions> => {
     const dispatch = useDispatch()
 
-    return useMemo(() => bindActionCreators(actions, dispatch), [])
+    return useMemo(
+        () =>
+            bindActionCreators<Actions, BoundActions<Actions>>(
+                actions,
+                dispatch
+            ),
+        [actions, dispatch]
+    )
 }
 
 export type BoundActions<Actions extends ActionCreatorsMapObject> = {
-    [key in keyof Actions]: Actions[key] extends AsyncThunk<any, any, any>
-        ? BoundAsyncThunk<Actions[key]>
-        : Actions[key]
+    [Key in keyof Actions]: BoundAsyncThunk<Actions[Key]>
 }
 
-export type BoundAsyncThunk<Thunk extends AsyncThunk<any, any, any>> = (
-    ...args: Parameters<Thunk>
-) => ReturnType<ReturnType<Thunk>>
+export type BoundAsyncThunk<Thunk> = Thunk extends (
+    ...args: infer Args
+) => (...args: never[]) => infer Result
+    ? (...args: Args) => Result
+    : Thunk
