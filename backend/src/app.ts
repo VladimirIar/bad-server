@@ -42,7 +42,14 @@ app.use(
 app.use(
     cors({
         origin(origin, callback) {
-            callback(null, !origin || allowedOrigins.includes(origin))
+            if (!origin) {
+                return callback(null, allowedOrigins[0] || false)
+            }
+
+            return callback(
+                null,
+                allowedOrigins.includes(origin) ? origin : false
+            )
         },
         credentials: true,
         methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
