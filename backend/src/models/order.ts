@@ -93,10 +93,12 @@ orderSchema.post('save', async function updateUserStats(doc) {
         throw new Error('Некорректный идентификатор заказа')
     }
 
-    await User.findById(doc.customer).then(function updateUser(user) {
-        user?.orders.push(orderId)
-        user?.calculateOrderStats()
-    })
+    const user = await User.findById(doc.customer)
+
+    if (user) {
+        user.orders.push(orderId)
+        await user.calculateOrderStats()
+    }
 })
 
 orderSchema.post('findOneAndDelete', async function updateUserStats(order) {

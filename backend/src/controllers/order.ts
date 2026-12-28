@@ -98,8 +98,7 @@ export const getOrders = async (
         }
 
         const currentPage = Number(page)
-        const pageSize = Number(limit)
-
+        const pageSize = Math.min(Number(limit), 10)
         const sort: Record<string, 1 | -1> = {
             [String(sortField)]: sortOrder === 'desc' ? -1 : 1,
         }
@@ -171,7 +170,7 @@ export const getOrdersCurrentUser = async (
         }
 
         const currentPage = Number(page)
-        const pageSize = Number(limit)
+        const pageSize = Math.min(Number(limit), 10)
 
         const [orders, totalOrders] = await Promise.all([
             Order.find(filters)

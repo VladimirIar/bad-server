@@ -13,8 +13,9 @@ export const uploadFile = async (
     if (!req.file) {
         return next(new BadRequestError('Файл не загружен'))
     }
-    if(req.file.size <= 2 * 1024) {
-        throw new BadRequestError('Размер файла должен быть больше 2КБ')
+
+    if (req.file.size <= 2 * 1024) {
+        return next(new BadRequestError('Размер файла должен быть больше 2 КБ'))
     }
 
     let imageBuffer: Buffer

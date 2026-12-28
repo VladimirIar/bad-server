@@ -42,7 +42,7 @@ const getProducts = async (req: Request, res: Response, next: NextFunction) => {
         const { page = 1, limit = 5 } = req.query
 
         const currentPage = Number(page)
-        const pageSize = Number(limit)
+        const pageSize = Math.min(Number(limit), 100)
 
         const cacheKey = `${currentPage}:${pageSize}`
         const cached = cache.get(cacheKey)

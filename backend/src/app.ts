@@ -22,9 +22,15 @@ app.set('trust proxy', 1)
 
 app.set('query parser', 'simple')
 
-const allowedOrigins = (process.env.ORIGIN_ALLOW || 'http://localhost:5173')
-    .split(',')
-    .map((origin) => origin.trim())
+const allowedOrigins = [
+    ...(process.env.COOKIE_SECURE === 'true'
+        ? []
+        : ['http://localhost:5173', 'http://localhost:18018']),
+    ...(process.env.ORIGIN_ALLOW || '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+]
 
 app.use(
     helmet({
@@ -44,12 +50,12 @@ app.use(
     })
 )
 
-const configuredLimit = Number(process.env.RATE_LIMIT_MAX || 300)
+const configuredLimit = Number(process.env.RATE_LIMIT_MAX || 40)
 
 const requestLimit =
     Number.isInteger(configuredLimit) && configuredLimit >= 10
-        ? configuredLimit
-        : 300
+        ? Math.min(configuredLimit, 40)
+        : 40
 
 app.use(
     rateLimit({
