@@ -15,6 +15,8 @@ import { adapterOrderFromServer } from '../../utils/adapterOrderFromServer'
 import { Preloader } from '../preloader'
 import styles from './admin.module.scss'
 
+import SafeComment from '../safe-comment/safe-comment'
+
 const ActionsButton = () => {
     const number = useParams().number || ''
     const navigate = useNavigate()
@@ -100,13 +102,7 @@ export default function AdminOrderDetail() {
                 label: 'Комментарий к заказу',
                 extraClass: styles.profile__gridRowFullWidth,
                 render: (dataInfo: OrderData) => (
-                    <>
-                        <div
-                            dangerouslySetInnerHTML={{
-                                __html: dataInfo.comment,
-                            }}
-                        />
-                    </>
+                    <SafeComment value={dataInfo.comment || ''} />
                 ),
             },
             {
@@ -124,7 +120,7 @@ export default function AdminOrderDetail() {
                 extraClass: styles.admin__gridRowFullWidth,
             },
         ],
-        [orderData]
+        [orderData, navigate]
     )
 
     if (!orderData) {

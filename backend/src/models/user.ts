@@ -3,7 +3,7 @@ import crypto from 'crypto'
 import jwt from 'jsonwebtoken'
 import mongoose, { Document, HydratedDocument, Model, Types } from 'mongoose'
 import validator from 'validator'
-import md5 from 'md5'
+import bcrypt from 'bcryptjs'
 
 import { ACCESS_TOKEN, REFRESH_TOKEN } from '../config'
 import UnauthorizedError from '../errors/unauthorized-error'
@@ -68,11 +68,15 @@ const userSchema = new mongoose.Schema<IUser, IUserModel, IUserMethods>(
             select: false,
         },
 
-        tokens: [
-            {
-                token: { required: true, type: String },
-            },
-        ],
+        tokens: {
+            type: [
+                {
+                    token: { required: true, type: String },
+                },
+            ],
+            default: [],
+            select: false,
+        },
         roles: {
             type: [String],
             enum: Object.values(Role),
@@ -106,7 +110,13 @@ const userSchema = new mongoose.Schema<IUser, IUserModel, IUserMethods>(
         toJSON: {
             virtuals: true,
             transform: (_doc, ret) => {
-                const { tokens: _tokens, password: _password, _id, roles: _roles, ...rest } = ret
+                const {
+                    tokens: _tokens,
+                    password: _password,
+                    _id,
+                    roles: _roles,
+                    ...rest
+                } = ret
                 return rest
             },
         },
@@ -114,18 +124,13 @@ const userSchema = new mongoose.Schema<IUser, IUserModel, IUserMethods>(
 )
 
 // Возможно добавление хеша в контроллере регистрации
-userSchema.pre('save', async function hashingPassword(next) {
-    try {
-        if (this.isModified('password')) {
-            this.password = md5(this.password)
-        }
-        next()
-    } catch (error) {
-        next(error as Error)
+userSchema.pre('save', async function hashingPassword() {
+    if (!this.isModified('password')) {
+        return
     }
-})
 
-// Можно лучше: централизованное создание accessToken и  refresh токена
+    this.password = await bcrypt.hash(this.password, 12)
+})
 
 userSchema.methods.generateAccessToken = function generateAccessToken() {
     const user = this
@@ -139,6 +144,7 @@ userSchema.methods.generateAccessToken = function generateAccessToken() {
         {
             expiresIn: ACCESS_TOKEN.expiry,
             subject: user.id.toString(),
+            algorithm: 'HS256',
         }
     )
 }
@@ -155,6 +161,8 @@ userSchema.methods.generateRefreshToken =
             {
                 expiresIn: REFRESH_TOKEN.expiry,
                 subject: user.id.toString(),
+                jwtid: crypto.randomUUID(),
+                algorithm: 'HS256',
             }
         )
 
@@ -164,9 +172,17 @@ userSchema.methods.generateRefreshToken =
             .update(refreshToken)
             .digest('hex')
 
-        // Сохраняем refresh токена в базу данных, можно делать в контроллере авторизации/регистрации
-        user.tokens.push({ token: rTknHash })
-        await user.save()
+        await mongoose.model<IUser>('user').updateOne(
+            { _id: user._id },
+            {
+                $push: {
+                    tokens: {
+                        $each: [{ token: rTknHash }],
+                        $slice: -10,
+                    },
+                },
+            }
+        )
 
         return refreshToken
     }
@@ -175,15 +191,24 @@ userSchema.statics.findUserByCredentials = async function findByCredentials(
     email: string,
     password: string
 ) {
+    if (
+        typeof email !== 'string' ||
+        typeof password !== 'string' ||
+        Buffer.byteLength(password, 'utf8') > 72
+    ) {
+        throw new UnauthorizedError('Неправильные почта или пароль')
+    }
+
     const user = await this.findOne({ email })
         .select('+password')
         .orFail(() => new UnauthorizedError('Неправильные почта или пароль'))
-    const passwdMatch = md5(password) === user.password
-    if (!passwdMatch) {
-        return Promise.reject(
-            new UnauthorizedError('Неправильные почта или пароль')
-        )
+
+    const passwordMatches = await bcrypt.compare(password, user.password)
+
+    if (!passwordMatches) {
+        throw new UnauthorizedError('Неправильные почта или пароль')
     }
+
     return user
 }
 

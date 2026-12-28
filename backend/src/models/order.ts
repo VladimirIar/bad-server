@@ -72,7 +72,7 @@ const orderSchema: Schema = new Schema(
     { versionKey: false, timestamps: true }
 )
 
-orderSchema.pre('save', async function incrementOrderNumber(next) {
+orderSchema.pre('save', async function incrementOrderNumber() {
     const order = this
 
     if (order.isNew) {
@@ -84,15 +84,21 @@ orderSchema.pre('save', async function incrementOrderNumber(next) {
 
         order.orderNumber = counter.sequenceValue
     }
-
-    next()
 })
 
 orderSchema.post('save', async function updateUserStats(doc) {
-    await User.findById(doc.customer).then(function updateUser(user) {
-        user?.orders.push(doc.id)
-        user?.calculateOrderStats()
-    })
+    const orderId = doc._id
+
+    if (!(orderId instanceof Types.ObjectId)) {
+        throw new Error('Некорректный идентификатор заказа')
+    }
+
+    const user = await User.findById(doc.customer)
+
+    if (user) {
+        user.orders.push(orderId)
+        await user.calculateOrderStats()
+    }
 })
 
 orderSchema.post('findOneAndDelete', async function updateUserStats(order) {

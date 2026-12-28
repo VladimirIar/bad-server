@@ -34,62 +34,114 @@ class Api {
     private readonly baseUrl: string
     protected options: RequestInit
 
+    private refreshPromise: Promise<UserResponseToken> | null = null
+
     constructor(baseUrl: string, options: RequestInit = {}) {
         this.baseUrl = baseUrl
-        this.options = {
-            headers: {
-                ...((options.headers as object) ?? {}),
-            },
-        }
+        this.options = options
     }
 
     protected handleResponse<T>(response: Response): Promise<T> {
         return response.ok
             ? response.json()
-            : response
-                  .json()
-                  .then((err) =>
-                      Promise.reject({ ...err, statusCode: response.status })
-                  )
+            : response.json().then((err) =>
+                  Promise.reject({
+                      ...err,
+                      statusCode: response.status,
+                  })
+              )
     }
 
-    protected async request<T>(endpoint: string, options: RequestInit) {
-        try {
-            const res = await fetch(`${this.baseUrl}${endpoint}`, {
-                ...this.options,
-                ...options,
-            })
-            return await this.handleResponse<T>(res)
-        } catch (error) {
-            return Promise.reject(error)
-        }
-    }
-
-    private refreshToken = () => {
-        return this.request<UserResponseToken>('/auth/token', {
+    private async getCsrfToken(): Promise<string> {
+        const response = await fetch(`${this.baseUrl}/auth/csrf-token`, {
             method: 'GET',
             credentials: 'include',
+            cache: 'no-store',
         })
+
+        const data = await this.handleResponse<{
+            csrfToken: string
+        }>(response)
+
+        return data.csrfToken
+    }
+
+    protected async request<T>(
+        endpoint: string,
+        options: RequestInit
+    ): Promise<T> {
+        const method = (options.method || 'GET').toUpperCase()
+
+        const headers = new Headers(this.options.headers)
+
+        new Headers(options.headers).forEach((value, key) =>
+            headers.set(key, value)
+        )
+
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+            const csrfToken = await this.getCsrfToken()
+
+            headers.set('X-CSRF-Token', csrfToken)
+        }
+
+        const response = await fetch(`${this.baseUrl}${endpoint}`, {
+            ...this.options,
+            ...options,
+            headers,
+            credentials: 'include',
+        })
+
+        return this.handleResponse<T>(response)
+    }
+
+    private refreshToken(): Promise<UserResponseToken> {
+        if (!this.refreshPromise) {
+            this.refreshPromise = this.request<UserResponseToken>(
+                '/auth/token',
+                {
+                    method: 'POST',
+                }
+            ).finally(() => {
+                this.refreshPromise = null
+            })
+        }
+
+        return this.refreshPromise
     }
 
     protected requestWithRefresh = async <T>(
         endpoint: string,
         options: RequestInit
-    ) => {
+    ): Promise<T> => {
         try {
             return await this.request<T>(endpoint, options)
         } catch (error) {
+            const statusCode = (error as { statusCode?: number }).statusCode
+
+            if (statusCode !== 401) {
+                throw error
+            }
+
             const refreshData = await this.refreshToken()
+
             if (!refreshData.success) {
                 return Promise.reject(refreshData)
             }
-            setCookie('accessToken', refreshData.accessToken)
-            return await this.request<T>(endpoint, {
+
+            setCookie('accessToken', refreshData.accessToken, {
+                SameSite: 'Lax',
+                ...(window.location.protocol === 'https:'
+                    ? { Secure: true }
+                    : {}),
+            })
+
+            const headers = new Headers(options.headers)
+
+            headers.set('Authorization', `Bearer ${getCookie('accessToken')}`)
+
+            return this.request<T>(endpoint, {
                 ...options,
-                headers: {
-                    ...options.headers,
-                    Authorization: `Bearer ${getCookie('accessToken')}`,
-                },
+                headers,
             })
         }
     }
@@ -293,7 +345,7 @@ export class WebLarekAPI extends Api implements IWebLarekAPI {
 
     logoutUser = () => {
         return this.request<ServerResponse<unknown>>('/auth/logout', {
-            method: 'GET',
+            method: 'POST',
             credentials: 'include',
         })
     }

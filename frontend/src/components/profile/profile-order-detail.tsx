@@ -12,6 +12,8 @@ import { adapterOrderFromServer } from '../../utils/adapterOrderFromServer'
 import { Preloader } from '../preloader'
 import styles from './profile.module.scss'
 
+import SafeComment from '../safe-comment/safe-comment'
+
 const CloseButton = () => {
     const navigate = useNavigate()
     return <Button onClick={() => navigate(-1)}>Понятно!</Button>
@@ -21,7 +23,6 @@ export default function ProfileOrderDetail() {
     const number = useParams().number || ''
     const dispatch = useDispatch()
     const orderData = useSelector(selectOrderByNumber(+number))
-    console.log(orderData)
 
     useEffect(() => {
         if (!orderData) {
@@ -68,19 +69,12 @@ export default function ProfileOrderDetail() {
                 key: 'comment',
                 label: 'Ваш комментарий к заказу',
                 extraClass: styles.profile__gridRowFullWidth,
-                render: (dataInfo: OrderData) => (
-                    <>
-                        {dataInfo.comment ? (
-                            <div
-                                dangerouslySetInnerHTML={{
-                                    __html: dataInfo.comment,
-                                }}
-                            />
-                        ) : (
-                            'Комментариев нет'
-                        )}
-                    </>
-                ),
+                render: (dataInfo: OrderData) =>
+                    dataInfo.comment ? (
+                        <SafeComment value={dataInfo.comment} />
+                    ) : (
+                        <span>Комментариев нет</span>
+                    ),
             },
         ],
         [orderData]

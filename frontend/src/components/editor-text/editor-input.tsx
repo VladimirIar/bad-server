@@ -5,6 +5,7 @@ import {
     EditorProvider,
     Toolbar,
 } from 'react-simple-wysiwyg'
+import sanitizeHtml from '../../utils/sanitizeHtml'
 import './editor-input.scss'
 
 type EditorInputProps = {
@@ -14,7 +15,7 @@ type EditorInputProps = {
 
 export default function EditorInput({ onChange, value }: EditorInputProps) {
     function handleChangeElement(e: ContentEditableEvent) {
-        onChange(e.target.value)
+        onChange(sanitizeHtml(e.target.value))
     }
 
     const BtnLinkCustom = createButton(
@@ -23,21 +24,48 @@ export default function EditorInput({ onChange, value }: EditorInputProps) {
         ({ $selection }) => {
             if ($selection?.nodeName === 'A') {
                 document.execCommand('unlink')
-            } else {
-                // eslint-disable-next-line no-alert
-                document.execCommand(
-                    'createLink',
-                    false,
-                    prompt('URL', '') || undefined
-                )
+                return
+            }
+
+            const rawUrl = window.prompt('URL', '')
+
+            if (!rawUrl) {
+                return
+            }
+
+            try {
+                const url = new URL(rawUrl)
+
+                if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+                    return
+                }
+
+                document.execCommand('createLink', false, url.href)
+            } catch {
+                return
             }
         }
     )
 
     return (
-        <div className='customEditor'>
+        <div
+            className='customEditor'
+            onPaste={(event) => {
+                event.preventDefault()
+
+                document.execCommand(
+                    'insertText',
+                    false,
+                    event.clipboardData.getData('text/plain')
+                )
+            }}
+            onDrop={(event) => event.preventDefault()}
+        >
             <EditorProvider>
-                <Editor value={value} onChange={handleChangeElement}>
+                <Editor
+                    value={sanitizeHtml(value)}
+                    onChange={handleChangeElement}
+                >
                     <Toolbar>
                         <span className='rsw-link-title'>
                             Вставить ссылку <BtnLinkCustom />

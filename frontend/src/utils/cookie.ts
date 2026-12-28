@@ -17,6 +17,8 @@ export function setCookie(
 ) {
     props = {
         path: '/',
+        SameSite: 'Lax',
+        ...(window.location.protocol === 'https:' ? { Secure: true } : {}),
         ...props,
     }
 

@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import { NextFunction, Request, Response } from 'express'
 import { constants } from 'http2'
 import jwt, { JwtPayload } from 'jsonwebtoken'
-import { Error as MongooseError } from 'mongoose'
+import { Error as MongooseError, Types } from 'mongoose'
 import { REFRESH_TOKEN } from '../config'
 import BadRequestError from '../errors/bad-request-error'
 import ConflictError from '../errors/conflict-error'
@@ -84,44 +84,62 @@ const getCurrentUser = async (
     }
 }
 
-// Можно лучше: вынести общую логику получения данных из refresh токена
-const deleteRefreshTokenInUser = async (
-    req: Request,
-    _res: Response,
-    _next: NextFunction
-) => {
-    const { cookies } = req
-    const rfTkn = cookies[REFRESH_TOKEN.cookie.name]
+const deleteRefreshTokenInUser = async (req: Request) => {
+    const refreshToken = req.cookies[REFRESH_TOKEN.cookie.name]
 
-    if (!rfTkn) {
+    if (typeof refreshToken !== 'string') {
         throw new UnauthorizedError('Не валидный токен')
     }
 
-    const decodedRefreshTkn = jwt.verify(
-        rfTkn,
-        REFRESH_TOKEN.secret
-    ) as JwtPayload
-    const user = await User.findOne({
-        _id: decodedRefreshTkn._id,
-    }).orFail(() => new UnauthorizedError('Пользователь не найден в базе'))
+    let payload: JwtPayload
 
-    const rTknHash = crypto
+    try {
+        const decoded = jwt.verify(refreshToken, REFRESH_TOKEN.secret, {
+            algorithms: ['HS256'],
+        })
+
+        if (typeof decoded === 'string') {
+            throw new Error('Invalid JWT payload')
+        }
+
+        payload = decoded
+    } catch {
+        throw new UnauthorizedError('Не валидный токен')
+    }
+
+    if (
+        typeof payload._id !== 'string' ||
+        !Types.ObjectId.isValid(payload._id)
+    ) {
+        throw new UnauthorizedError('Не валидный токен')
+    }
+
+    const tokenHash = crypto
         .createHmac('sha256', REFRESH_TOKEN.secret)
-        .update(rfTkn)
+        .update(refreshToken)
         .digest('hex')
 
-    user.tokens = user.tokens.filter((tokenObj) => tokenObj.token !== rTknHash)
-
-    await user.save()
-
-    return user
+    return User.findOneAndUpdate(
+        {
+            _id: payload._id,
+            'tokens.token': tokenHash,
+        },
+        {
+            $pull: {
+                tokens: { token: tokenHash },
+            },
+        },
+        {
+            new: true,
+        }
+    ).orFail(() => new UnauthorizedError('Не валидный токен'))
 }
 
 // Реализация удаления токена из базы может отличаться
 // GET  /auth/logout
 const logout = async (req: Request, res: Response, next: NextFunction) => {
     try {
-        await deleteRefreshTokenInUser(req, res, next)
+        await deleteRefreshTokenInUser(req)
         const expireCookieOptions = {
             ...REFRESH_TOKEN.cookie.options,
             maxAge: -1,
@@ -142,11 +160,7 @@ const refreshAccessToken = async (
     next: NextFunction
 ) => {
     try {
-        const userWithRefreshTkn = await deleteRefreshTokenInUser(
-            req,
-            res,
-            next
-        )
+        const userWithRefreshTkn = await deleteRefreshTokenInUser(req)
         const accessToken = await userWithRefreshTkn.generateAccessToken()
         const refreshToken = await userWithRefreshTkn.generateRefreshToken()
         res.cookie(
@@ -164,45 +178,36 @@ const refreshAccessToken = async (
     }
 }
 
-const getCurrentUserRoles = async (
-    req: Request,
-    res: Response,
-    next: NextFunction
-) => {
-    const userId = res.locals.user._id
-    try {
-        await User.findById(userId, req.body, {
-            new: true,
-        }).orFail(
-            () =>
-                new NotFoundError(
-                    'Пользователь по заданному id отсутствует в базе'
-                )
-        )
-        res.status(200).json(res.locals.user.roles)
-    } catch (error) {
-        next(error)
-    }
-}
+const getCurrentUserRoles = (_req: Request, res: Response) =>
+    res.status(200).json(res.locals.user.roles)
 
 const updateCurrentUser = async (
     req: Request,
     res: Response,
     next: NextFunction
 ) => {
-    const userId = res.locals.user._id
     try {
-        const updatedUser = await User.findByIdAndUpdate(userId, req.body, {
-            new: true,
-        }).orFail(
-            () =>
-                new NotFoundError(
-                    'Пользователь по заданному id отсутствует в базе'
-                )
-        )
-        res.status(200).json(updatedUser)
+        const userId = res.locals.user._id
+        const { name, email, phone } = req.body
+
+        const updatedUser = await User.findByIdAndUpdate(
+            userId,
+            {
+                $set: {
+                    ...(name !== undefined ? { name } : {}),
+                    ...(email !== undefined ? { email } : {}),
+                    ...(phone !== undefined ? { phone } : {}),
+                },
+            },
+            {
+                new: true,
+                runValidators: true,
+            }
+        ).orFail(() => new NotFoundError('Пользователь не найден'))
+
+        return res.status(200).json(updatedUser)
     } catch (error) {
-        next(error)
+        return next(error)
     }
 }
 

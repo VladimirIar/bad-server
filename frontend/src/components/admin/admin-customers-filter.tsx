@@ -9,6 +9,10 @@ import { AppRoute } from '../../utils/constants'
 import Filter from '../filter'
 import styles from './admin.module.scss'
 import { customersFilterFields } from './helpers/customersFilterFields'
+import {
+    FilterValues,
+    getFilterQueryParams,
+} from '../filter/helpers/filter-values'
 
 export default function AdminFilterCustomers() {
     const navigate = useNavigate()
@@ -18,18 +22,24 @@ export default function AdminFilterCustomers() {
     const filterCustomersOption = useSelector(
         customersSelector.selectFilterOption
     )
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
 
-    const handleFilter = (filters: Record<string, any>) => {
-        dispatch(updateFilter({ ...filters }))
-        const queryParams: { [key: string]: string } = {}
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) {
-                queryParams[key] =
-                    typeof value === 'object' ? value.value : value.toString()
-            }
+    const handleFilter = (filters: FilterValues) => {
+        const queryParams = getFilterQueryParams(filters)
+
+        updateFilter({
+            registrationDateFrom: queryParams.registrationDateFrom ?? '',
+            registrationDateTo: queryParams.registrationDateTo ?? '',
+            lastOrderDateFrom: queryParams.lastOrderDateFrom ?? '',
+            lastOrderDateTo: queryParams.lastOrderDateTo ?? '',
+            totalAmountFrom: Number(queryParams.totalAmountFrom ?? 0),
+            totalAmountTo: Number(queryParams.totalAmountTo ?? 0),
+            orderCountFrom: Number(queryParams.orderCountFrom ?? 0),
+            orderCountTo: Number(queryParams.orderCountTo ?? 0),
+            search: queryParams.search ?? '',
         })
+
         setSearchParams(queryParams)
+
         navigate(
             `${AppRoute.AdminCustomers}?${new URLSearchParams(
                 queryParams
