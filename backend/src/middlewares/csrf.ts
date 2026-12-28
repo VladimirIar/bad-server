@@ -5,7 +5,7 @@ import ForbiddenError from '../errors/forbidden-error'
 
 const secure = process.env.COOKIE_SECURE === 'true'
 
-const SESSION_COOKIE = secure ? '__Host-csrfSession' : 'csrfSession'
+const SESSION_COOKIE = secure ? '__Host-_csrf' : '_csrf'
 
 const hexPattern = /^[a-f0-9]{64}$/
 
